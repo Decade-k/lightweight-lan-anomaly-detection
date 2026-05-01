@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>轻量级局域网异常流量检测系统</title>
+    <script src="{{ url_for('static', filename='vendor/vue.global.prod.js') }}"></script>
+    <script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: "Microsoft YaHei", Arial, sans-serif;
+            background: #f4f6f8;
+            color: #1f2933;
+        }
+        header {
+            background: #12343b;
+            color: #fff;
+            padding: 18px 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        h1 { margin: 0; font-size: 22px; font-weight: 700; }
+        button {
+            border: 0;
+            border-radius: 6px;
+            padding: 9px 14px;
+            cursor: pointer;
+            color: #fff;
+            background: #2f80ed;
+        }
+        button.stop { background: #d64545; }
+        button.secondary { background: #52616b; }
+        button.warn { background: #d9822b; }
+        button:disabled { cursor: not-allowed; opacity: 0.65; }
+        main { padding: 20px; max-width: 1440px; margin: 0 auto; }
+        .toolbar, .toolbar-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .toolbar select,
+        .toolbar input[type="checkbox"] { cursor: pointer; }
+        .toolbar select {
+            border: 1px solid rgba(255,255,255,.35);
+            border-radius: 6px;
+            padding: 8px 10px;
+            min-width: 320px;
+            background: rgba(255,255,255,.96);
+            color: #1f2933;
+        }
+        .toolbar-row label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            color: #f7fbff;
+        }
+        .status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 10px;
+            border: 1px solid rgba(255,255,255,.35);
+            border-radius: 6px;
+        }
+        .status-text {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .status-meta {
+            font-size: 12px;
+            color: rgba(255,255,255,.82);
+        }
+        .dot { width: 10px; height: 10px; border-radius: 50%; background: #d64545; }
+        .dot.on { background: #27ae60; }
+        .error-banner {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 14px auto 0;
+            padding: 12px 14px;
+            max-width: 1440px;
+            border: 1px solid #f2b8b5;
+            border-radius: 8px;
+            background: #fff3f2;
+            color: #8a1c16;
+        }
+        .error-banner button {
+            padding: 6px 10px;
+            background: #8a1c16;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 14px;
+        }
+        .panel {
+            background: #fff;
+            border: 1px solid #dde3ea;
+            border-radius: 8px;
+            padding: 14px;
+        }
+        .panel h2 {
+            margin: 0 0 12px;
+            font-size: 15px;
+            color: #263238;
+        }
+        .panel-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .panel-head h2 { margin: 0; }
+        .wide { grid-column: span 2; }
+        .full { grid-column: 1 / -1; }
+        .metric { font-size: 26px; font-weight: 700; }
+        .muted { color: #697882; font-size: 13px; }
+        .model-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+        }
+        .model-stat {
+            padding: 10px;
+            border: 1px solid #edf1f5;
+            border-radius: 8px;
+            background: #fafcff;
+        }
+        .model-stat strong {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 12px;
+            color: #52616b;
+        }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { padding: 9px 8px; border-bottom: 1px solid #edf1f5; text-align: left; vertical-align: top; }
+        th { background: #f8fafc; color: #52616b; font-weight: 600; }
+        tr.attack td { background: #fff1f1; }
+        tr.ml-high td { background: #fff1f1; }
+        tr.ml-medium td { background: #fff8e7; }
+        tr.ml-normal td { background: #f3fbff; }
+        .badge {
+            display: inline-block;
+            min-width: 52px;
+            text-align: center;
+            border-radius: 999px;
+            padding: 3px 8px;
+            font-size: 12px;
+            color: #fff;
+            background: #52616b;
+        }
+        .badge.high { background: #c0392b; }
+        .badge.medium { background: #d9822b; }
+        .badge.low { background: #2f80ed; }
+        .badge.normal { background: #2b8a5a; }
+        .row-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .row-actions button {
+            padding: 6px 10px;
+            font-size: 12px;
+        }
+        .chart-fallback {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            min-height: 220px;
+            justify-content: center;
+        }
+        .chart-row {
+            display: grid;
+            grid-template-columns: 120px 1fr 48px;
+            gap: 10px;
+            align-items: center;
+        }
+        .chart-bar {
+            height: 12px;
+            border-radius: 999px;
+            background: #dbe7f4;
+            overflow: hidden;
+        }
+        .chart-bar-fill {
+            height: 100%;
+            background: #2f80ed;
+        }
+        @media (max-width: 980px) {
+            .grid, .model-grid { grid-template-columns: 1fr; }
+            .wide, .full { grid-column: auto; }
+        }
+    </style>
+</head>
+<body>
+<div id="app">
+    <header>
+        <div class="toolbar">
+            <h1 id="pageTitle">轻量级局域网异常流量检测系统</h1>
+            <span class="status">
+                <span id="statusDot" class="dot"></span>
+                <span class="status-text">
+                    <span id="statusText">抓包已停止</span>
+                    <span id="interfaceText" class="status-meta">网卡: 未选择</span>
+                </span>
+            </span>
+        </div>
+        <div class="toolbar-row">
+            <select id="interfaceSelect">
+                <option value="">监听网卡 / 自动推荐</option>
+            </select>
+            <button id="startCaptureBtn" type="button">开始抓包</button>
+            <button id="stopCaptureBtn" type="button" class="stop">停止抓包</button>
+            <button id="discoverBtn" type="button" class="secondary">主动发现设备</button>
+            <button id="clearAlarmsBtn" type="button" class="warn">清空告警</button>
+            <button id="clearDevicesBtn" type="button" class="warn">清空设备</button>
+            <button id="clearAllBtn" type="button" class="warn">清空全部</button>
+            <label>
+                <input id="showAllToggle" type="checkbox">
+                显示全部历史设备
+            </label>
+        </div>
+    </header>
+
+    <div id="errorBanner" class="error-banner">
+        <span id="errorText"></span>
+        <button id="dismissErrorBtn" type="button">关闭</button>
+    </div>
+
+    <main>
+        <section class="grid">
+            <div class="panel">
+                <h2>在线设备</h2>
+                <div id="devicesMetric" class="metric">0</div>
+                <div id="devicesMetricHint" class="muted">最近在线设备数</div>
+            </div>
+            <div class="panel">
+                <h2>未授权设备</h2>
+                <div id="unauthorizedMetric" class="metric">0</div>
+                <div class="muted">有效设备中的未授权数量</div>
+            </div>
+            <div class="panel">
+                <h2>高风险设备</h2>
+                <div id="highRiskMetric" class="metric">0</div>
+                <div class="muted">按最近告警严重级别统计</div>
+            </div>
+            <div class="panel">
+                <h2>告警数量</h2>
+                <div id="alarmsMetric" class="metric">0</div>
+                <div class="muted">最近 50 条告警记录</div>
+            </div>
+
+            <div class="panel wide">
+                <h2>告警类型统计</h2>
+                <div id="alarmChart" style="height:260px"></div>
+            </div>
+
+            <div class="panel wide">
+                <div class="panel-head">
+                    <h2>模型状态</h2>
+                    <div id="modelStatusText" class="muted">模型未训练</div>
+                </div>
+                <div class="model-grid">
+                    <div class="model-stat"><strong>加载状态</strong><span id="modelLoadedText">未加载</span></div>
+                    <div class="model-stat"><strong>模型版本</strong><span id="modelVersion">未训练</span></div>
+                    <div class="model-stat"><strong>数据集来源</strong><span id="modelDatasetSource">-</span></div>
+                    <div class="model-stat"><strong>样本数量</strong><span id="modelSampleCount">0</span></div>
+                    <div class="model-stat"><strong>Normal</strong><span id="modelNormalCount">0</span></div>
+                    <div class="model-stat"><strong>Attack</strong><span id="modelAttackCount">0</span></div>
+                    <div class="model-stat"><strong>训练时间</strong><span id="modelTrainedAt">-</span></div>
+                    <div class="model-stat"><strong>Accuracy</strong><span id="modelAccuracy">-</span></div>
+                    <div class="model-stat"><strong>Precision</strong><span id="modelPrecision">-</span></div>
+                    <div class="model-stat"><strong>Recall</strong><span id="modelRecall">-</span></div>
+                    <div class="model-stat"><strong>F1</strong><span id="modelF1">-</span></div>
+                    <div class="model-stat"><strong>阈值</strong><span id="modelThreshold">0.72</span></div>
+                    <div class="model-stat"><strong>特征数</strong><span id="modelFeatureCount">0</span></div>
+                </div>
+                <div class="toolbar-row" style="margin-top:12px;">
+                    <select id="modelSourceSelect">
+                        <option value="">选择训练数据源</option>
+                        <option value="demo_generated">demo_generated</option>
+                        <option value="nsl_kdd_mapped">nsl_kdd_mapped</option>
+                    </select>
+                    <button id="trainModelBtn" type="button" class="secondary">重新训练模型</button>
+                </div>
+            </div>
+
+            <div class="panel full">
+                <div class="panel-head">
+                    <h2>设备列表</h2>
+                    <div class="muted">按风险等级和最近活跃时间排序</div>
+                </div>
+                <table>
+                    <thead>
+                    <tr>
+                        <th>IP</th>
+                        <th>MAC</th>
+                        <th>授权状态</th>
+                        <th>在线状态</th>
+                        <th>最近出现</th>
+                        <th>风险等级</th>
+                        <th>状态说明</th>
+                        <th>发现方式</th>
+                        <th>操作</th>
+                    </tr>
+                    </thead>
+                    <tbody id="devicesBody"></tbody>
+                </table>
+            </div>
+
+            <div class="panel full">
+                <h2>实时流量</h2>
+                <table>
+                    <thead>
+                    <tr><th>时间</th><th>源 IP</th><th>目标 IP</th><th>协议</th><th>端口</th><th>长度</th><th>连接频率</th></tr>
+                    </thead>
+                    <tbody id="trafficBody"></tbody>
+                </table>
+            </div>
+
+            <div class="panel full">
+                <h2>异常告警</h2>
+                <table>
+                    <thead>
+                    <tr><th>时间</th><th>源 IP</th><th>目标 IP</th><th>协议</th><th>级别</th><th>类型</th><th>内容</th></tr>
+                    </thead>
+                    <tbody id="alarmsBody"></tbody>
+                </table>
+            </div>
+
+            <div class="panel full">
+                <h2>模型检测结果</h2>
+                <table>
+                    <thead>
+                    <tr><th>时间</th><th>源 IP</th><th>目标 IP</th><th>预测结果</th><th>风险等级</th><th>异常概率</th><th>模型版本</th><th>主要异常特征</th></tr>
+                    </thead>
+                    <tbody id="resultsBody"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+
+<script>
+const ENDPOINTS = {
+    status: '/api/capture-status',
+    interfaces: '/api/interfaces',
+    setInterface: '/api/capture/interface',
+    deviceStats: '/api/device-stats',
+    startCapture: '/api/start-capture',
+    stopCapture: '/api/stop-capture',
+    devices: '/api/devices?limit=50',
+    alarms: '/api/alarms?limit=50',
+    alarmStats: '/api/alarm-stats',
+    traffic: '/api/traffic?limit=50',
+    results: '/api/model/results?limit=30',
+    trainModel: '/api/model/train',
+    modelMetrics: '/api/model/metrics',
+    modelStatus: '/api/model/status',
+    discoveryScan: '/api/discovery/scan',
+    clearAlarms: '/api/clear/alarms',
+    clearDevices: '/api/clear/devices',
+    clearAll: '/api/clear/all'
+};
+
+const state = {
+    status: {
+        is_capturing: false,
+        buffer_size: 0,
+        interface: { name: '', ip: '', description: '', selected_by: 'none' }
+    },
+    interfaces: [],
+    selectedInterface: '',
+    showAllDevices: false,
+    isDiscovering: false,
+    errorMessage: '',
+    deviceStats: {
+        online_count: 0,
+        offline_count: 0,
+        authorized_count: 0,
+        unauthorized_count: 0,
+        abnormal_count: 0,
+        high_risk_count: 0
+    },
+    devices: [],
+    traffic: [],
+    alarms: [],
+    alarmStats: { type_stats: {}, rule_stats: {} },
+    modelResults: [],
+    modelMetrics: { model_version: '未训练', threshold: 0.72, metrics: {} },
+    modelStatus: { model_loaded: false, model_version: '未训练', trained_at: null, feature_count: 0 },
+    chart: null
+};
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+}
+
+function formatTime(timestamp) {
+    if (!timestamp) {
+        return '-';
+    }
+    return new Date(timestamp * 1000).toLocaleString();
+}
+
+function formatDeviceStatus(status) {
+    return { online: '在线', offline: '离线', unknown: '未知' }[status] || '未知';
+}
+
+function formatAuthStatus(device) {
+    if (device.is_local) return '本机/已授权';
+    if (device.is_gateway) return '网关/已授权';
+    return device.is_authorized ? '已授权' : '未授权';
+}
+
+function formatRiskLevel(level) {
+    return level || 'low';
+}
+
+function getInterfaceLabel(iface) {
+    const parts = [iface.name || '-', iface.ip || '-', iface.description || '-'];
+    if (iface.is_selected) {
+        parts.push('当前');
+    } else if (iface.score >= 80) {
+        parts.push('推荐');
+    }
+    return parts.join(' / ');
+}
+
+function getInterfaceStatusText(interfaceInfo) {
+    if (!interfaceInfo || !interfaceInfo.name) {
+        return '网卡: 未选择';
+    }
+    return `网卡: ${interfaceInfo.name} (${interfaceInfo.ip || '-'})`;
+}
+
+function getCaptureStatusText(isCapturing) {
+    return isCapturing ? '抓包运行中' : '抓包已停止';
+}
+
+function getOnlineHint(isCapturing) {
+    return isCapturing ? '最近在线设备数' : '抓包已停止，在线状态可能不是实时值';
+}
+
+function getPredictionText(result) {
+    return result && Number(result.prediction) === 1 ? '异常' : '正常';
+}
+
+function getAlarmTypeLabel(value) {
+    const mapping = {
+        port_scan: '端口扫描',
+        arp_scan: 'ARP 扫描',
+        arp_flood: 'ARP 洪泛',
+        arp_spoof: 'ARP 欺骗',
+        unauthorized_access: '未授权接入',
+        high_frequency: '高频请求',
+        ml_anomaly: 'ML 异常',
+        abnormal_connections: '异常连接'
+    };
+    return mapping[value] || value || '-';
+}
+
+function getMlRiskLevel(result) {
+    const probability = Number(result?.probability || 0);
+    const prediction = Number(result?.prediction || 0);
+    if (prediction !== 1) {
+        return 'normal';
+    }
+    if (probability >= 0.90) {
+        return 'high';
+    }
+    if (probability >= 0.72) {
+        return 'medium';
+    }
+    return 'normal';
+}
+
+function getMlRowClass(result) {
+    const level = getMlRiskLevel(result);
+    if (level === 'high') return 'ml-high';
+    if (level === 'medium') return 'ml-medium';
+    return 'ml-normal';
+}
+
+function getDevicesUrl() {
+    return `${ENDPOINTS.devices}&include_all=${state.showAllDevices ? 1 : 0}`;
+}
+
+function setError(message) {
+    state.errorMessage = message || '';
+    const banner = document.getElementById('errorBanner');
+    const text = document.getElementById('errorText');
+    text.textContent = state.errorMessage;
+    banner.style.display = state.errorMessage ? 'flex' : 'none';
+}
+
+function dismissError() {
+    setError('');
+}
+
+async function requestJson(url, options = {}, config = {}) {
+    const method = options.method || 'GET';
+    const silent = Boolean(config.silent);
+    let status = 'NETWORK';
+
+    try {
+        const response = await fetch(url, {
+            headers: { Accept: 'application/json', ...(options.headers || {}) },
+            ...options,
+        });
+        status = response.status;
+        if (!response.ok) {
+            const error = new Error(`HTTP ${response.status} ${response.statusText}`);
+            console.error('requestJson failed', { url, method, status, error: error.message });
+            if (!silent) {
+                setError(`请求失败: ${method} ${url} (${response.status})`);
+            }
+            return null;
+        }
+        return await response.json();
+    } catch (error) {
+        console.error('requestJson failed', { url, method, status, error: error.message });
+        if (!silent) {
+            setError(`请求失败: ${method} ${url} (${error.message})`);
+        }
+        return null;
+    }
+}
+
+function renderHeader() {
+    document.getElementById('statusText').textContent = getCaptureStatusText(state.status.is_capturing);
+    document.getElementById('interfaceText').textContent = getInterfaceStatusText(state.status.interface);
+    document.getElementById('statusDot').classList.toggle('on', Boolean(state.status.is_capturing));
+    document.getElementById('devicesMetricHint').textContent = getOnlineHint(state.status.is_capturing);
+}
+
+function renderInterfaceOptions() {
+    const select = document.getElementById('interfaceSelect');
+    const selectedValue = state.selectedInterface || '';
+    select.innerHTML = '<option value="">监听网卡 / 自动推荐</option>';
+    state.interfaces.forEach((iface) => {
+        const option = document.createElement('option');
+        option.value = iface.name;
+        option.textContent = getInterfaceLabel(iface);
+        option.selected = iface.name === selectedValue;
+        select.appendChild(option);
+    });
+}
+
+function renderMetrics() {
+    document.getElementById('devicesMetric').textContent = String(state.deviceStats.online_count || 0);
+    document.getElementById('unauthorizedMetric').textContent = String(state.deviceStats.unauthorized_count || 0);
+    document.getElementById('highRiskMetric').textContent = String(state.deviceStats.high_risk_count || 0);
+    document.getElementById('alarmsMetric').textContent = String(state.alarms.length || 0);
+}
+
+function renderModelStatus() {
+    const metrics = state.modelMetrics.metrics || {};
+    const status = state.modelStatus || {};
+    document.getElementById('modelStatusText').textContent = status.model_loaded ? '模型已加载' : '模型未训练';
+    document.getElementById('modelLoadedText').textContent = status.model_loaded ? '已加载' : '未加载';
+    document.getElementById('modelVersion').textContent = status.model_version || '未训练';
+    document.getElementById('modelDatasetSource').textContent = status.dataset_source || metrics.dataset_source || '-';
+    document.getElementById('modelSampleCount').textContent = status.sample_count ?? 0;
+    document.getElementById('modelNormalCount').textContent = status.normal_count ?? 0;
+    document.getElementById('modelAttackCount').textContent = status.attack_count ?? 0;
+    document.getElementById('modelTrainedAt').textContent = status.trained_at || '-';
+    document.getElementById('modelAccuracy').textContent = metrics.accuracy ?? '-';
+    document.getElementById('modelPrecision').textContent = metrics.precision ?? '-';
+    document.getElementById('modelRecall').textContent = metrics.recall ?? '-';
+    document.getElementById('modelF1').textContent = metrics.f1 ?? '-';
+    document.getElementById('modelThreshold').textContent = state.modelMetrics.threshold ?? 0.72;
+    document.getElementById('modelFeatureCount').textContent = status.feature_count ?? 0;
+}
+
+function renderAlarmChartFallback() {
+    const chartNode = document.getElementById('alarmChart');
+    const stats = state.alarmStats.rule_stats && Object.keys(state.alarmStats.rule_stats).length
+        ? state.alarmStats.rule_stats
+        : state.alarmStats.type_stats || {};
+    const entries = Object.entries(stats);
+    if (!entries.length) {
+        chartNode.innerHTML = '<div class="chart-fallback"><div class="muted">暂无告警统计数据</div></div>';
+        return;
+    }
+    const maxValue = Math.max(...entries.map((item) => Number(item[1]) || 0), 1);
+    chartNode.innerHTML = `<div class="chart-fallback">${entries.map(([name, value]) => {
+        const width = Math.max(6, Math.round((Number(value) || 0) / maxValue * 100));
+        return `
+            <div class="chart-row">
+                <span>${escapeHtml(name)}</span>
+                <div class="chart-bar"><div class="chart-bar-fill" style="width:${width}%"></div></div>
+                <span>${escapeHtml(value)}</span>
+            </div>
+        `;
+    }).join('')}</div>`;
+}
+
+function renderAlarmChart() {
+    const stats = state.alarmStats.rule_stats && Object.keys(state.alarmStats.rule_stats).length
+        ? state.alarmStats.rule_stats
+        : state.alarmStats.type_stats || {};
+    const data = Object.entries(stats).map(([name, value]) => ({ name, value }));
+    if (window.echarts && typeof window.echarts.init === 'function' && !window.echarts.__isStub) {
+        if (!state.chart) {
+            state.chart = window.echarts.init(document.getElementById('alarmChart'));
+        }
+        state.chart.setOption({
+            tooltip: { trigger: 'item' },
+            series: [{ type: 'pie', radius: ['45%', '72%'], data }]
+        });
+        return;
+    }
+    renderAlarmChartFallback();
+}
+
+function renderDevices() {
+    const body = document.getElementById('devicesBody');
+    body.innerHTML = state.devices.map((device) => `
+        <tr>
+            <td>${escapeHtml(device.ip || '-')}</td>
+            <td>${escapeHtml(device.mac || '-')}</td>
+            <td>${escapeHtml(formatAuthStatus(device))}</td>
+            <td>${escapeHtml(formatDeviceStatus(device.status))}</td>
+            <td>${escapeHtml(formatTime(device.last_seen))}</td>
+            <td><span class="badge ${escapeHtml(formatRiskLevel(device.risk_level))}">${escapeHtml(formatRiskLevel(device.risk_level))}</span></td>
+            <td>${escapeHtml(device.role_label || '普通设备')}</td>
+            <td>${escapeHtml(device.discovery_type || 'passive')}</td>
+            <td>
+                <div class="row-actions">
+                    ${device.is_authorized
+                        ? `<button type="button" class="secondary" data-action="unauthorize" data-id="${escapeHtml(device.id)}">取消授权</button>`
+                        : `<button type="button" data-action="authorize" data-id="${escapeHtml(device.id)}">授权</button>`}
+                    <button type="button" class="secondary" data-action="rename" data-id="${escapeHtml(device.id)}" data-hostname="${escapeHtml(device.hostname || '')}">重命名</button>
+                </div>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function renderTraffic() {
+    const body = document.getElementById('trafficBody');
+    body.innerHTML = state.traffic.map((row) => `
+        <tr class="${row.is_attack ? 'attack' : ''}">
+            <td>${escapeHtml(formatTime(row.timestamp))}</td>
+            <td>${escapeHtml(row.src_ip || '-')}</td>
+            <td>${escapeHtml(row.dst_ip || '-')}</td>
+            <td>${escapeHtml(row.protocol || '-')}</td>
+            <td>${escapeHtml(`${row.src_port || '-'} -> ${row.dst_port || '-'}`)}</td>
+            <td>${escapeHtml(`${row.packet_size || 0} B`)}</td>
+            <td>${escapeHtml(row.connection_rate || 0)}</td>
+        </tr>
+    `).join('');
+}
+
+function renderAlarms() {
+    const body = document.getElementById('alarmsBody');
+    body.innerHTML = state.alarms.map((row) => `
+        <tr class="attack">
+            <td>${escapeHtml(formatTime(row.timestamp))}</td>
+            <td>${escapeHtml(row.src_ip || '-')}</td>
+            <td>${escapeHtml(row.dst_ip || '-')}</td>
+            <td>${escapeHtml(row.protocol || '-')}</td>
+            <td><span class="badge ${escapeHtml(formatRiskLevel(row.severity))}">${escapeHtml(formatRiskLevel(row.severity))}</span></td>
+            <td>${escapeHtml(getAlarmTypeLabel(row.attack_type || row.detection_type || '-'))}</td>
+            <td>${escapeHtml(row.message || '-')}</td>
+        </tr>
+    `).join('');
+}
+
+function renderResults() {
+    const body = document.getElementById('resultsBody');
+    if (!state.modelStatus.model_loaded || !state.modelResults.length) {
+        body.innerHTML = '<tr><td colspan="8" class="muted">暂无模型检测结果，请先开始抓包并等待一个检测窗口。</td></tr>';
+        return;
+    }
+    body.innerHTML = state.modelResults.map((row) => `
+        <tr class="${escapeHtml(getMlRowClass(row))}">
+            <td>${escapeHtml(formatTime(row.timestamp))}</td>
+            <td>${escapeHtml(row.src_ip || '-')}</td>
+            <td>${escapeHtml(row.dst_ip || '-')}</td>
+            <td>${escapeHtml(getPredictionText(row))}</td>
+            <td><span class="badge ${escapeHtml(getMlRiskLevel(row))}">${escapeHtml(getMlRiskLevel(row))}</span></td>
+            <td>${escapeHtml(Number(row.probability || 0).toFixed(3))}</td>
+            <td>${escapeHtml(row.model_version || '-')}</td>
+            <td>${escapeHtml(row.summary || '-')}</td>
+        </tr>
+    `).join('');
+}
+
+function renderView() {
+    renderHeader();
+    renderInterfaceOptions();
+    renderMetrics();
+    renderModelStatus();
+    renderAlarmChart();
+    renderDevices();
+    renderTraffic();
+    renderAlarms();
+    renderResults();
+    document.getElementById('showAllToggle').checked = Boolean(state.showAllDevices);
+    document.getElementById('discoverBtn').disabled = Boolean(state.isDiscovering);
+    document.getElementById('discoverBtn').textContent = state.isDiscovering ? '扫描中...' : '主动发现设备';
+}
+
+async function loadStatus() {
+    const data = await requestJson(ENDPOINTS.status, {}, { silent: true });
+    if (data) {
+        state.status = data;
+        state.selectedInterface = data.interface && data.interface.name ? data.interface.name : '';
+    }
+}
+
+async function loadInterfaces() {
+    const data = await requestJson(ENDPOINTS.interfaces, {}, { silent: true });
+    if (data) {
+        state.interfaces = data;
+    }
+}
+
+async function loadDeviceStats() {
+    const data = await requestJson(ENDPOINTS.deviceStats, {}, { silent: true });
+    if (data) {
+        state.deviceStats = data;
+    }
+}
+
+async function loadDevices() {
+    const data = await requestJson(getDevicesUrl(), {}, { silent: true });
+    if (data) {
+        state.devices = data;
+    }
+}
+
+async function loadTraffic() {
+    const data = await requestJson(ENDPOINTS.traffic, {}, { silent: true });
+    if (data) {
+        state.traffic = data;
+    }
+}
+
+async function loadAlarms() {
+    const data = await requestJson(ENDPOINTS.alarms, {}, { silent: true });
+    if (data) {
+        state.alarms = data;
+    }
+}
+
+async function loadAlarmStats() {
+    const data = await requestJson(ENDPOINTS.alarmStats, {}, { silent: true });
+    if (data) {
+        state.alarmStats = data;
+    }
+}
+
+async function loadResults() {
+    const data = await requestJson(ENDPOINTS.results, {}, { silent: true });
+    if (data) {
+        state.modelResults = data;
+    }
+}
+
+async function loadModelMetrics() {
+    const data = await requestJson(ENDPOINTS.modelMetrics, {}, { silent: true });
+    if (data) {
+        state.modelMetrics = data;
+    }
+}
+
+async function loadModelStatus() {
+    const data = await requestJson(ENDPOINTS.modelStatus, {}, { silent: true });
+    if (data) {
+        state.modelStatus = data;
+    }
+}
+
+async function refreshAll() {
+    await Promise.all([
+        loadStatus(),
+        loadInterfaces(),
+        loadDeviceStats(),
+        loadDevices(),
+        loadTraffic(),
+        loadAlarms(),
+        loadAlarmStats(),
+        loadResults(),
+        loadModelMetrics(),
+        loadModelStatus()
+    ]);
+    renderView();
+}
+
+async function startCapture() {
+    console.log('startCapture clicked');
+    const suffix = state.selectedInterface ? `?interface=${encodeURIComponent(state.selectedInterface)}` : '';
+    const data = await requestJson(`${ENDPOINTS.startCapture}${suffix}`, { method: 'POST' });
+    if (data) {
+        dismissError();
+        await refreshAll();
+    }
+}
+
+async function stopCapture() {
+    console.log('stopCapture clicked');
+    const data = await requestJson(ENDPOINTS.stopCapture, { method: 'POST' });
+    if (data) {
+        dismissError();
+        await refreshAll();
+    }
+}
+
+async function discoverDevices() {
+    console.log('discoverDevices clicked');
+    state.isDiscovering = true;
+    renderView();
+    try {
+        const data = await requestJson(ENDPOINTS.discoveryScan, { method: 'POST' });
+        if (data) {
+            dismissError();
+            await refreshAll();
+        }
+    } finally {
+        state.isDiscovering = false;
+        renderView();
+    }
+}
+
+async function trainModel() {
+    console.log('trainModel clicked');
+    const source = document.getElementById('modelSourceSelect').value || '';
+    if (!source) {
+        setError('请先选择训练数据源，再执行重新训练。');
+        return;
+    }
+    if (!window.confirm('重新训练会覆盖当前模型，是否继续？')) {
+        return;
+    }
+    const data = await requestJson(ENDPOINTS.trainModel, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source })
+    });
+    if (data) {
+        dismissError();
+        await refreshAll();
+    }
+}
+
+async function clearData(type) {
+    console.log('clearData clicked', type);
+    const mapping = {
+        alarms: ENDPOINTS.clearAlarms,
+        devices: ENDPOINTS.clearDevices,
+        all: ENDPOINTS.clearAll
+    };
+    const labels = {
+        alarms: '告警记录',
+        devices: '设备列表',
+        all: '全部历史数据'
+    };
+    if (!mapping[type]) {
+        return;
+    }
+    if (!window.confirm(`确认清空${labels[type]}吗？`)) {
+        return;
+    }
+    const data = await requestJson(mapping[type], { method: 'POST' });
+    if (data) {
+        dismissError();
+        await refreshAll();
+    }
+}
+
+async function handleInterfaceChange(event) {
+    const selected = event.target.value || '';
+    console.log('handleInterfaceChange clicked', selected);
+    state.selectedInterface = selected;
+    const data = await requestJson(ENDPOINTS.setInterface, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: selected })
+    });
+    if (data) {
+        dismissError();
+        await refreshAll();
+    }
+}
+
+async function authorizeDevice(deviceId) {
+    console.log('authorizeDevice clicked', deviceId);
+    const data = await requestJson(`/api/devices/${deviceId}/authorize`, { method: 'POST' });
+    if (data) {
+        dismissError();
+        await refreshAll();
+    }
+}
+
+async function unauthorizeDevice(deviceId) {
+    console.log('unauthorizeDevice clicked', deviceId);
+    const data = await requestJson(`/api/devices/${deviceId}/unauthorize`, { method: 'POST' });
+    if (data) {
+        dismissError();
+        await refreshAll();
+    }
+}
+
+async function renameDevice(deviceId, currentName) {
+    console.log('renameDevice clicked', deviceId);
+    const hostname = window.prompt('输入设备名称', currentName || '');
+    if (hostname === null) {
+        return;
+    }
+    const data = await requestJson(`/api/devices/${deviceId}/rename`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hostname })
+    });
+    if (data) {
+        dismissError();
+        await refreshAll();
+    }
+}
+
+function bindEvents() {
+    document.getElementById('dismissErrorBtn').addEventListener('click', dismissError);
+    document.getElementById('startCaptureBtn').addEventListener('click', startCapture);
+    document.getElementById('stopCaptureBtn').addEventListener('click', stopCapture);
+    document.getElementById('discoverBtn').addEventListener('click', discoverDevices);
+    document.getElementById('trainModelBtn').addEventListener('click', trainModel);
+    document.getElementById('clearAlarmsBtn').addEventListener('click', () => clearData('alarms'));
+    document.getElementById('clearDevicesBtn').addEventListener('click', () => clearData('devices'));
+    document.getElementById('clearAllBtn').addEventListener('click', () => clearData('all'));
+    document.getElementById('interfaceSelect').addEventListener('change', handleInterfaceChange);
+    document.getElementById('showAllToggle').addEventListener('change', async (event) => {
+        state.showAllDevices = Boolean(event.target.checked);
+        console.log('toggleShowAll clicked', state.showAllDevices);
+        await loadDevices();
+        renderView();
+    });
+    document.getElementById('devicesBody').addEventListener('click', (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement)) {
+            return;
+        }
+        const action = target.dataset.action;
+        const deviceId = Number(target.dataset.id || 0);
+        if (!action || !deviceId) {
+            return;
+        }
+        if (action === 'authorize') {
+            authorizeDevice(deviceId);
+        } else if (action === 'unauthorize') {
+            unauthorizeDevice(deviceId);
+        } else if (action === 'rename') {
+            renameDevice(deviceId, target.dataset.hostname || '');
+        }
+    });
+}
+
+function checkLocalDependencies() {
+    if (!window.Vue || !window.echarts) {
+        setError('前端依赖加载失败，请检查本地 static/vendor 文件');
+        return false;
+    }
+    return true;
+}
+
+async function initializeDashboard() {
+    bindEvents();
+    checkLocalDependencies();
+    await refreshAll();
+    setInterval(() => {
+        refreshAll().catch((error) => {
+            console.error('auto refresh failed', { error: error.message });
+        });
+    }, 2000);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    initializeDashboard().catch((error) => {
+        console.error('dashboard init failed', { error: error.message });
+        setError('前端初始化失败，请检查本地 static/vendor 文件和浏览器控制台');
+    });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+{
+  "model_version": "rf-window-v1",
+  "trained_at": "2026-05-01T22:45:25",
+  "dataset_source": "demo_generated",
+  "sample_count": 1150,
+  "normal_count": 650,
+  "attack_count": 500,
+  "feature_columns": [
+    "packet_count",
+    "tcp_count",
+    "udp_count",
+    "arp_count",
+    "unique_dst_ports",
+    "unique_dst_ips",
+    "avg_packet_size",
+    "max_packet_size",
+    "connection_rate",
+    "arp_request_count",
+    "arp_reply_count",
+    "ip_mac_change_count"
+  ],
+  "metrics": {
+    "dataset": "C:\\Users\\27762\\Desktop\\毕设\\中期代码附件\\data\\datasets\\train.csv",
+    "dataset_source": "demo_generated",
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "confusion_matrix": [
+      [
+        130,
+        0
+      ],
+      [
+        0,
+        100
+      ]
+    ],
+    "feature_importances": {
+      "packet_count": 0.240046,
+      "tcp_count": 0.042517,
+      "udp_count": 0.003438,
+      "arp_count": 0.079247,
+      "unique_dst_ports": 0.043756,
+      "unique_dst_ips": 0.030727,
+      "avg_packet_size": 0.054611,
+      "max_packet_size": 0.017888,
+      "connection_rate": 0.336814,
+      "arp_request_count": 0.077225,
+      "arp_reply_count": 0.037774,
+      "ip_mac_change_count": 0.035957
+    },
+    "test_size": 230,
+    "train_size": 920,
+    "avg_anomaly_probability": 0.4329
+  },
+  "notes": ""
+}
